@@ -1,0 +1,17 @@
+# Streamlit in Snowflake project definition.
+# Deploy/update:  snow streamlit deploy -c learn --replace
+# Get the link:   snow streamlit get-url -c learn PNL_APP
+definition_version: 2
+entities:
+  pnl_app:
+    type: streamlit
+    identifier:
+      name: PNL_APP
+      database: LEARN_DB
+      schema: RAW
+    title: "Profit & Loss"
+    query_warehouse: LEARN_WH
+    main_file: app.py
+    stage: streamlit
+    artifacts:
+      - app.py

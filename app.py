@@ -12,7 +12,13 @@ st.set_page_config(page_title="P&L", layout="wide")
 
 @st.cache_resource  # one connection per app process, reused across reruns
 def get_connection():
-    return snowflake.connector.connect(connection_name="learn")
+    try:
+        # Inside Streamlit in Snowflake: reuse the session Snowflake provides.
+        from snowflake.snowpark.context import get_active_session
+        return get_active_session().connection
+    except Exception:
+        # On your PC: the Snowflake CLI connection from ~/.snowflake/connections.toml.
+        return snowflake.connector.connect(connection_name="learn")
 
 
 @st.cache_data(ttl=600)  # cache query results for 10 minutes
