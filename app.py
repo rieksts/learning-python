@@ -26,6 +26,25 @@ def load_pnl() -> pd.DataFrame:
     return df
 
 
+@st.cache_data(ttl=600)
+def load_entries(section: str, start: str, end: str) -> pd.DataFrame:
+    """Bookings behind one P&L section, for months start..end ('YYYY-MM')."""
+    sql = """
+        SELECT g.entry_date, g.account_id, a.account_name, g.amount, g.description
+        FROM GL_ENTRIES g
+        JOIN ACCOUNTS  a ON a.account_id = g.account_id
+        WHERE a.pnl_section = %s
+          AND DATE_TRUNC('month', g.entry_date)
+              BETWEEN TO_DATE(%s, 'YYYY-MM') AND TO_DATE(%s, 'YYYY-MM')
+        ORDER BY g.entry_date, g.account_id
+    """
+    # %s placeholders: the connector passes values safely (no SQL injection).
+    df = get_connection().cursor().execute(sql, (section, start, end)).fetch_pandas_all()
+    df.columns = df.columns.str.lower()
+    df["amount"] = df["amount"].astype(float)
+    return df
+
+
 def fmt(x: float) -> str:
     return f"{x:,.0f}"
 
@@ -71,3 +90,16 @@ statement.index = list(lines.values())
 statement.columns.name = None  # drop the leftover "month" header label
 statement["Total"] = statement.sum(axis=1)
 st.dataframe(statement.style.format("{:,.0f}"), width="stretch")
+
+# --- Drill-down: bookings behind a P&L line ---------------------------------
+st.subheader("Drill-down")
+sections = {"Revenue": "REVENUE", "Cost of goods sold": "COGS", "Operating expenses": "OPEX"}
+choice = st.selectbox("Show bookings for", list(sections))
+entries = load_entries(sections[choice], start, end)
+st.caption(f"{len(entries)} bookings, total {fmt(entries['amount'].sum())}")
+st.dataframe(
+    entries,
+    hide_index=True,
+    width="stretch",
+    column_config={"amount": st.column_config.NumberColumn(format="%,.2f")},
+)
