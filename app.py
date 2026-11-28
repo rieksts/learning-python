@@ -18,7 +18,8 @@ def get_connection():
         return get_active_session().connection
     except Exception:
         # On your PC: the Snowflake CLI connection from ~/.snowflake/connections.toml.
-        return snowflake.connector.connect(connection_name="learn")
+        # paramstyle="qmark" = "?" placeholders, the same style the Snowflake session uses.
+        return snowflake.connector.connect(connection_name="learn", paramstyle="qmark")
 
 
 @st.cache_data(ttl=600)  # cache query results for 10 minutes
@@ -39,12 +40,12 @@ def load_entries(section: str, start: str, end: str) -> pd.DataFrame:
         SELECT g.entry_date, g.account_id, a.account_name, g.amount, g.description
         FROM GL_ENTRIES g
         JOIN ACCOUNTS  a ON a.account_id = g.account_id
-        WHERE a.pnl_section = %s
+        WHERE a.pnl_section = ?
           AND DATE_TRUNC('month', g.entry_date)
-              BETWEEN TO_DATE(%s, 'YYYY-MM') AND TO_DATE(%s, 'YYYY-MM')
+              BETWEEN TO_DATE(?, 'YYYY-MM') AND TO_DATE(?, 'YYYY-MM')
         ORDER BY g.entry_date, g.account_id
     """
-    # %s placeholders: the connector passes values safely (no SQL injection).
+    # ? placeholders: values are sent separately from the SQL (no SQL injection).
     df = get_connection().cursor().execute(sql, (section, start, end)).fetch_pandas_all()
     df.columns = df.columns.str.lower()
     df["amount"] = df["amount"].astype(float)
@@ -59,7 +60,7 @@ def load_budget_vs_actual(start: str, end: str) -> pd.DataFrame:
                SUM(actual) AS actual, SUM(budget) AS budget,
                SUM(variance) AS variance, SUM(fav_variance) AS fav_variance
         FROM PNL_BUDGET_VS_ACTUAL
-        WHERE month BETWEEN TO_DATE(%s, 'YYYY-MM') AND TO_DATE(%s, 'YYYY-MM')
+        WHERE month BETWEEN TO_DATE(?, 'YYYY-MM') AND TO_DATE(?, 'YYYY-MM')
         GROUP BY pnl_section, account_name, sort_order
         ORDER BY sort_order
     """
@@ -83,7 +84,8 @@ if df.empty:
 
 # --- Filter: month range -----------------------------------------------------
 labels = df["month"].dt.strftime("%Y-%m").tolist()
-start, end = st.select_slider("Months", options=labels, value=(labels[0], labels[-1]))
+# Default: the latest 12 months (drag the left handle to see earlier years).
+start, end = st.select_slider("Months", options=labels, value=(labels[-12:][0], labels[-1]))
 sel = df[df["month"].between(pd.Timestamp(start), pd.Timestamp(end))]
 
 # --- Headline figures -------------------------------------------------------
