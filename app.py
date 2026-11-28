@@ -54,6 +54,9 @@ st.subheader("Monthly trend")
 chart = sel.set_index("month")[["revenue", "gross_profit", "net_income"]]
 st.line_chart(chart)
 
+st.subheader("Net income, year to date")
+st.area_chart(sel.set_index("month")["net_income_ytd"])
+
 # --- P&L statement: lines as rows, months as columns ------------------------
 st.subheader("P&L statement")
 lines = {

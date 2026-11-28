@@ -24,5 +24,10 @@ SELECT
     ROUND((revenue - cogs) / NULLIF(revenue, 0) * 100, 1)   AS gross_margin_pct,
     opex,
     revenue - cogs - opex                                   AS net_income,
-    ROUND((revenue - cogs - opex) / NULLIF(revenue, 0) * 100, 1) AS net_margin_pct
+    ROUND((revenue - cogs - opex) / NULLIF(revenue, 0) * 100, 1) AS net_margin_pct,
+    -- Window function: running total within each calendar year.
+    -- PARTITION BY restarts the sum every January; ORDER BY makes it cumulative.
+    SUM(revenue - cogs - opex) OVER (
+        PARTITION BY YEAR(month) ORDER BY month
+    )                                                       AS net_income_ytd
 FROM sections;
