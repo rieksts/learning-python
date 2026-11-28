@@ -12,6 +12,7 @@ A small P&L (profit & loss) app on Snowflake, built step by step while learning 
 - `sql/` — Snowflake DDL and views (run `01_tables.sql`, `02_pnl_view.sql`, `03_budget.sql` in order)
 - `pnl/seed.py` — loads 3 years (2023–2025) of sample bookings and budget: `python -m pnl.seed`
 - `app.py` — Streamlit P&L app: `streamlit run app.py`
+- `tests/` — tests for the seed rules (no Snowflake needed): `pytest`
 
 ## Streamlit in Snowflake
 The same `app.py` also runs inside Snowflake (it uses Snowflake's session there,

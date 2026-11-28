@@ -1,3 +1,6 @@
 snowflake-connector-python[pandas]>=5.2
 streamlit>=1.67
 pandas>=3.1
+
+# Development
+pytest>=9.2
