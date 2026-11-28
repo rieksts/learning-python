@@ -92,6 +92,8 @@ def main() -> None:
     tables = {"GL_ENTRIES": build_entries(), "BUDGET": build_budget()}
     with snowflake.connector.connect(connection_name="learn") as conn:
         for table, df in tables.items():
+            # Fine for sample data: if the load fails, just rerun. (A real pipeline
+            # would load a staging table, then swap or MERGE, so the target is never empty.)
             conn.cursor().execute(f"TRUNCATE TABLE {table}")
             success, _, nrows, _ = write_pandas(conn, df, table, use_logical_type=True)
             print(f"Loaded {nrows} rows into {table} (success={success})")

@@ -12,14 +12,21 @@ st.set_page_config(page_title="P&L", layout="wide")
 
 @st.cache_resource  # one connection per app process, reused across reruns
 def get_connection():
+    # Inside Streamlit in Snowflake: reuse the session Snowflake provides.
+    # Only the two "not in Snowflake" cases fall back; any other error is raised.
     try:
-        # Inside Streamlit in Snowflake: reuse the session Snowflake provides.
         from snowflake.snowpark.context import get_active_session
-        return get_active_session().connection
-    except Exception:
-        # On your PC: the Snowflake CLI connection from ~/.snowflake/connections.toml.
-        # paramstyle="qmark" = "?" placeholders, the same style the Snowflake session uses.
-        return snowflake.connector.connect(connection_name="learn", paramstyle="qmark")
+        from snowflake.snowpark.exceptions import SnowparkSessionException
+    except ImportError:  # Snowpark not installed (local venv)
+        pass
+    else:
+        try:
+            return get_active_session().connection
+        except SnowparkSessionException:  # Snowpark installed, but no active session
+            pass
+    # On your PC: the Snowflake CLI connection from ~/.snowflake/connections.toml.
+    # paramstyle="qmark" = "?" placeholders, the same style the Snowflake session uses.
+    return snowflake.connector.connect(connection_name="learn", paramstyle="qmark")
 
 
 @st.cache_data(ttl=600)  # cache query results for 10 minutes
@@ -41,8 +48,10 @@ def load_entries(section: str, start: str, end: str) -> pd.DataFrame:
         FROM GL_ENTRIES g
         JOIN ACCOUNTS  a ON a.account_id = g.account_id
         WHERE a.pnl_section = ?
-          AND DATE_TRUNC('month', g.entry_date)
-              BETWEEN TO_DATE(?, 'YYYY-MM') AND TO_DATE(?, 'YYYY-MM')
+          -- Plain range on the raw column (no function around entry_date),
+          -- so Snowflake can skip data blocks outside it (partition pruning).
+          AND g.entry_date >= TO_DATE(?, 'YYYY-MM')
+          AND g.entry_date <  DATEADD(month, 1, TO_DATE(?, 'YYYY-MM'))
         ORDER BY g.entry_date, g.account_id
     """
     # ? placeholders: values are sent separately from the SQL (no SQL injection).
@@ -94,8 +103,9 @@ start, end = sel["month"].min().strftime("%Y-%m"), sel["month"].max().strftime("
 revenue, gross, net = sel["revenue"].sum(), sel["gross_profit"].sum(), sel["net_income"].sum()
 c1, c2, c3 = st.columns(3)
 c1.metric("Revenue", fmt(revenue))
-c2.metric("Gross profit", fmt(gross), f"{gross / revenue:.1%} margin")
-c3.metric("Net income", fmt(net), f"{net / revenue:.1%} margin")
+margin = lambda x: f"{x / revenue:.1%} margin" if revenue else None  # no revenue -> no margin
+c2.metric("Gross profit", fmt(gross), margin(gross))
+c3.metric("Net income", fmt(net), margin(net))
 
 # --- Chart ------------------------------------------------------------------
 st.subheader("Monthly trend")
@@ -157,9 +167,5 @@ sections = {"Revenue": "REVENUE", "Cost of goods sold": "COGS", "Operating expen
 choice = st.selectbox("Show bookings for", list(sections))
 entries = load_entries(sections[choice], start, end)
 st.caption(f"{len(entries)} bookings, total {fmt(entries['amount'].sum())}")
-st.dataframe(
-    entries,
-    hide_index=True,
-    width="stretch",
-    column_config={"amount": st.column_config.NumberColumn(format="%,.2f")},
-)
+# pandas Styler formatting: same approach as the tables above, works in every Streamlit version.
+st.dataframe(entries.style.format({"amount": "{:,.2f}"}), hide_index=True, width="stretch")

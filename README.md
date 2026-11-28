@@ -6,7 +6,14 @@ A small P&L (profit & loss) app on Snowflake, built step by step while learning 
 1. A Snowflake CLI connection named `learn` in `~/.snowflake/connections.toml`
    (key-pair auth, service user `LEARN_APP`, database `LEARN_DB`, schema `RAW`).
 2. `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt`
-3. Create the tables: `snow sql -c learn -f sql/01_tables.sql`
+3. Create the tables and views (in this order):
+   ```bash
+   snow sql -c learn -f sql/01_tables.sql
+   snow sql -c learn -f sql/02_pnl_view.sql
+   snow sql -c learn -f sql/03_budget.sql
+   ```
+4. Load sample data: `python -m pnl.seed`
+5. Run the app: `streamlit run app.py`
 
 ## Layout
 - `sql/` — Snowflake DDL and views (run `01_tables.sql`, `02_pnl_view.sql`, `03_budget.sql` in order)
