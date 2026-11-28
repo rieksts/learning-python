@@ -9,6 +9,6 @@ A small P&L (profit & loss) app on Snowflake, built step by step while learning 
 3. Create the tables: `snow sql -c learn -f sql/01_tables.sql`
 
 ## Layout
-- `sql/` — Snowflake DDL and views (run `01_tables.sql`, then `02_pnl_view.sql`)
-- `pnl/seed.py` — loads sample bookings: `python -m pnl.seed`
+- `sql/` — Snowflake DDL and views (run `01_tables.sql`, `02_pnl_view.sql`, `03_budget.sql` in order)
+- `pnl/seed.py` — loads sample bookings and budget: `python -m pnl.seed`
 - `app.py` — Streamlit P&L app: `streamlit run app.py`

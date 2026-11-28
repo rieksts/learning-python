@@ -1,4 +1,4 @@
-"""Step 3: generate one year of sample GL bookings and load them into GL_ENTRIES.
+"""Step 3: generate one year of sample GL bookings (GL_ENTRIES) and a budget (BUDGET).
 
 Run from the repo root:  python -m pnl.seed
 Re-running replaces all rows (TRUNCATE first), so it is safe to repeat.
@@ -33,6 +33,29 @@ def monthly_amounts(month: int, rng: random.Random) -> dict[int, float]:
     }
 
 
+def monthly_budget(month: int) -> dict[int, float]:
+    """The plan made at the start of the year: no noise, and it misses
+    the July salary raise and the Q4 marketing push (-> visible variances)."""
+    product_sales = 82_000 * (1.02 ** (month - 1))  # slightly ambitious target
+    return {
+        4000: product_sales,
+        4100: 20_000,
+        5000: product_sales * 0.45,
+        6000: 30_000,
+        6100: 8_000,
+        6200: 5_000,
+    }
+
+
+def build_budget() -> pd.DataFrame:
+    rows = [
+        {"MONTH": pd.Timestamp(YEAR, month, 1).date(), "ACCOUNT_ID": account_id, "AMOUNT": round(amount, 2)}
+        for month in range(1, 13)
+        for account_id, amount in monthly_budget(month).items()
+    ]
+    return pd.DataFrame(rows)
+
+
 def build_entries() -> pd.DataFrame:
     """One row per account per month, booked on the last day of the month."""
     rng = random.Random(SEED)
@@ -52,11 +75,12 @@ def build_entries() -> pd.DataFrame:
 
 
 def main() -> None:
-    df = build_entries()
+    tables = {"GL_ENTRIES": build_entries(), "BUDGET": build_budget()}
     with snowflake.connector.connect(connection_name="learn") as conn:
-        conn.cursor().execute("TRUNCATE TABLE GL_ENTRIES")
-        success, _, nrows, _ = write_pandas(conn, df, "GL_ENTRIES", use_logical_type=True)
-    print(f"Loaded {nrows} rows into GL_ENTRIES (success={success})")
+        for table, df in tables.items():
+            conn.cursor().execute(f"TRUNCATE TABLE {table}")
+            success, _, nrows, _ = write_pandas(conn, df, table, use_logical_type=True)
+            print(f"Loaded {nrows} rows into {table} (success={success})")
 
 
 if __name__ == "__main__":

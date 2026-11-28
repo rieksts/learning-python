@@ -45,6 +45,25 @@ def load_entries(section: str, start: str, end: str) -> pd.DataFrame:
     return df
 
 
+@st.cache_data(ttl=600)
+def load_budget_vs_actual(start: str, end: str) -> pd.DataFrame:
+    """Budget vs actual per account, summed over months start..end ('YYYY-MM')."""
+    sql = """
+        SELECT pnl_section, account_name,
+               SUM(actual) AS actual, SUM(budget) AS budget,
+               SUM(variance) AS variance, SUM(fav_variance) AS fav_variance
+        FROM PNL_BUDGET_VS_ACTUAL
+        WHERE month BETWEEN TO_DATE(%s, 'YYYY-MM') AND TO_DATE(%s, 'YYYY-MM')
+        GROUP BY pnl_section, account_name, sort_order
+        ORDER BY sort_order
+    """
+    df = get_connection().cursor().execute(sql, (start, end)).fetch_pandas_all()
+    df.columns = df.columns.str.lower()
+    num_cols = ["actual", "budget", "variance", "fav_variance"]
+    df[num_cols] = df[num_cols].astype(float)
+    return df
+
+
 def fmt(x: float) -> str:
     return f"{x:,.0f}"
 
@@ -90,6 +109,35 @@ statement.index = list(lines.values())
 statement.columns.name = None  # drop the leftover "month" header label
 statement["Total"] = statement.sum(axis=1)
 st.dataframe(statement.style.format("{:,.0f}"), width="stretch")
+
+# --- Budget vs actual -------------------------------------------------------
+st.subheader("Budget vs actual")
+bva = load_budget_vs_actual(start, end)
+
+# Net income line: revenue counts +, costs count -.
+sign = bva["pnl_section"].map({"REVENUE": 1, "COGS": -1, "OPEX": -1})
+net_actual, net_budget = (bva["actual"] * sign).sum(), (bva["budget"] * sign).sum()
+b1, b2 = st.columns(2)
+b1.metric("Net income vs budget", fmt(net_actual), f"{net_actual - net_budget:+,.0f} vs budget")
+b2.metric("Budgeted net income", fmt(net_budget))
+
+table = bva.set_index("account_name")[["actual", "budget", "variance", "fav_variance"]]
+table["variance_pct"] = table["variance"] / table["budget"].where(table["budget"] != 0) * 100
+
+
+def color_variance(row: pd.Series) -> list[str]:
+    """Green when the variance is good for profit, red when bad."""
+    color = "green" if row["fav_variance"] > 0 else "red" if row["fav_variance"] < 0 else ""
+    return [f"color: {color}" if col in ("variance", "variance_pct") and color else "" for col in row.index]
+
+
+st.dataframe(
+    table.style.apply(color_variance, axis=1)
+    .format({"actual": "{:,.0f}", "budget": "{:,.0f}", "variance": "{:+,.0f}", "variance_pct": "{:+.1f}%"})
+    .hide(["fav_variance"], axis="columns"),
+    width="stretch",
+)
+st.caption("Green = good for profit (more revenue or less cost than planned), red = bad.")
 
 # --- Drill-down: bookings behind a P&L line ---------------------------------
 st.subheader("Drill-down")
