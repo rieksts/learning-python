@@ -82,11 +82,13 @@ if df.empty:
     st.warning("PNL_MONTHLY is empty. Load sample data with: python -m pnl.seed")
     st.stop()
 
-# --- Filter: month range -----------------------------------------------------
-labels = df["month"].dt.strftime("%Y-%m").tolist()
-# Default: the latest 12 months (drag the left handle to see earlier years).
-start, end = st.select_slider("Months", options=labels, value=(labels[-12:][0], labels[-1]))
-sel = df[df["month"].between(pd.Timestamp(start), pd.Timestamp(end))]
+# --- Filter: year ------------------------------------------------------------
+ALL = "All years"
+years = sorted(df["month"].dt.year.unique().tolist(), reverse=True)  # latest first = default
+year = st.radio("Year", [*years, ALL], horizontal=True)
+sel = df if year == ALL else df[df["month"].dt.year == year]
+# 'YYYY-MM' bounds of the selection, used by the budget and drill-down queries.
+start, end = sel["month"].min().strftime("%Y-%m"), sel["month"].max().strftime("%Y-%m")
 
 # --- Headline figures -------------------------------------------------------
 revenue, gross, net = sel["revenue"].sum(), sel["gross_profit"].sum(), sel["net_income"].sum()
@@ -103,7 +105,8 @@ st.line_chart(chart)
 st.subheader("Net income, year to date")
 st.area_chart(sel.set_index("month")["net_income_ytd"])
 
-# --- P&L statement: lines as rows, months as columns ------------------------
+# --- P&L statement: lines as rows, periods as columns -----------------------
+# One year selected -> a column per month; "All years" -> a column per year.
 st.subheader("P&L statement")
 lines = {
     "revenue": "Revenue",
@@ -112,7 +115,8 @@ lines = {
     "opex": "Operating expenses",
     "net_income": "Net income",
 }
-statement = sel.set_index(sel["month"].dt.strftime("%Y-%m"))[list(lines)].T
+period = sel["month"].dt.strftime("%Y") if year == ALL else sel["month"].dt.strftime("%Y-%m")
+statement = sel.groupby(period)[list(lines)].sum().T
 statement.index = list(lines.values())
 statement.columns.name = None  # drop the leftover "month" header label
 statement["Total"] = statement.sum(axis=1)
